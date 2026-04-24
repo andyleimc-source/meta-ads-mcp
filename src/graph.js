@@ -49,6 +49,60 @@ export async function graph(path, { params = {}, asPage = null, token = null } =
   return body;
 }
 
+// POST to Graph — params go in body as form-urlencoded (matching Meta's recommended style).
+// Objects/arrays JSON-encoded the same way as GET params.
+export async function graphPost(path, { params = {}, asPage = null, token = null } = {}) {
+  const accessToken = token ?? (asPage ? await getPageToken(asPage) : systemToken());
+  const body = new URLSearchParams();
+  for (const [k, v] of Object.entries(encodeParams(params))) body.set(k, v);
+  body.set('access_token', accessToken);
+
+  const started = Date.now();
+  const res = await fetch(`${BASE()}/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+  const json = await res.json().catch(() => ({}));
+  process.stderr.write(`[graph POST] ${res.status} ${Date.now() - started}ms ${path}\n`);
+  if (json.error) throw new GraphError(json.error, path);
+  if (!res.ok) throw new Error(`HTTP ${res.status} on POST ${path}: ${JSON.stringify(json).slice(0, 300)}`);
+  return json;
+}
+
+export async function graphDelete(path, { asPage = null } = {}) {
+  const accessToken = asPage ? await getPageToken(asPage) : systemToken();
+  const url = new URL(`${BASE()}/${path}`);
+  url.searchParams.set('access_token', accessToken);
+  const started = Date.now();
+  const res = await fetch(url, { method: 'DELETE' });
+  const json = await res.json().catch(() => ({}));
+  process.stderr.write(`[graph DELETE] ${res.status} ${Date.now() - started}ms ${path}\n`);
+  if (json.error) throw new GraphError(json.error, path);
+  if (!res.ok) throw new Error(`HTTP ${res.status} on DELETE ${path}: ${JSON.stringify(json).slice(0, 300)}`);
+  return json;
+}
+
+// Multipart upload — for /adimages and /advideos. fileField is the expected field name
+// ("source" for images; "source" or "file_url" for videos). fileBuf is a Buffer or Uint8Array.
+export async function graphUpload(path, { fileField, fileName, fileBuf, extraFields = {}, contentType = 'application/octet-stream' }) {
+  const accessToken = systemToken();
+  const form = new FormData();
+  form.set('access_token', accessToken);
+  for (const [k, v] of Object.entries(encodeParams(extraFields))) form.set(k, v);
+  if (fileBuf) {
+    const blob = new Blob([fileBuf], { type: contentType });
+    form.set(fileField, blob, fileName || 'upload.bin');
+  }
+  const started = Date.now();
+  const res = await fetch(`${BASE()}/${path}`, { method: 'POST', body: form });
+  const json = await res.json().catch(() => ({}));
+  process.stderr.write(`[graph UPLOAD] ${res.status} ${Date.now() - started}ms ${path}\n`);
+  if (json.error) throw new GraphError(json.error, path);
+  if (!res.ok) throw new Error(`HTTP ${res.status} on UPLOAD ${path}: ${JSON.stringify(json).slice(0, 300)}`);
+  return json;
+}
+
 // Auto-paginate up to `maxPages` pages. Default 1 page.
 export async function graphPaged(path, { params = {}, asPage = null, maxPages = 1 } = {}) {
   let out = [];

@@ -188,6 +188,351 @@ export const TOOLS = [
       },
     },
   },
+  // ═════════ WRITES: Campaign / AdSet / Ad CRUD + Copy ═════════
+  {
+    name: 'meta_create_campaign',
+    description:
+      '创建 Campaign。**必填**:name、objective(如 OUTCOME_LEADS / OUTCOME_TRAFFIC / OUTCOME_ENGAGEMENT / OUTCOME_SALES / OUTCOME_AWARENESS / OUTCOME_APP_PROMOTION)。' +
+      'status 默认 PAUSED(建完不自动投,避免花钱)。special_ad_categories 默认 []——Meta 强制要求该字段,普通商业广告传 []。' +
+      '预算可在 campaign 层设 daily_budget / lifetime_budget(单位:最小货币单位,例 USD 1 元 = 100),也可放在 adset 层。',
+    inputSchema: {
+      type: 'object',
+      required: ['name', 'objective'],
+      properties: {
+        ad_account_id: { type: 'string', description: 'act_xxx。不填自动解析。' },
+        name: { type: 'string' },
+        objective: { type: 'string', description: 'OUTCOME_LEADS / OUTCOME_TRAFFIC / OUTCOME_ENGAGEMENT / OUTCOME_SALES / OUTCOME_AWARENESS / OUTCOME_APP_PROMOTION' },
+        status: { enum: ['ACTIVE', 'PAUSED'], default: 'PAUSED' },
+        special_ad_categories: { type: 'array', items: { enum: ['NONE', 'EMPLOYMENT', 'HOUSING', 'CREDIT', 'ISSUES_ELECTIONS_POLITICS', 'ONLINE_GAMBLING_AND_GAMING', 'FINANCIAL_PRODUCTS_SERVICES'] }, description: '强制字段,普通商业广告传 [](默认)。' },
+        buying_type: { enum: ['AUCTION', 'RESERVED'], description: '默认 AUCTION。' },
+        daily_budget: { type: 'integer', description: '最小货币单位,USD 100 = $1。与 lifetime_budget 二选一。' },
+        lifetime_budget: { type: 'integer' },
+        bid_strategy: { enum: ['LOWEST_COST_WITHOUT_CAP', 'LOWEST_COST_WITH_BID_CAP', 'COST_CAP', 'LOWEST_COST_WITH_MIN_ROAS'] },
+        start_time: { type: 'string', description: 'ISO8601' },
+        stop_time: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'meta_update_campaign',
+    description: '修改 Campaign(name / status / daily_budget / bid_strategy 等)。除 campaign_id 外的字段都会原样 POST 到 Graph。',
+    inputSchema: {
+      type: 'object',
+      required: ['campaign_id'],
+      properties: {
+        campaign_id: { type: 'string' },
+        name: { type: 'string' },
+        status: { enum: ['ACTIVE', 'PAUSED', 'DELETED', 'ARCHIVED'] },
+        daily_budget: { type: 'integer' },
+        lifetime_budget: { type: 'integer' },
+        bid_strategy: { type: 'string' },
+        special_ad_categories: { type: 'array', items: { type: 'string' } },
+      },
+      additionalProperties: true,
+    },
+  },
+  {
+    name: 'meta_delete_campaign',
+    description: '删除 Campaign(硬删,不可撤销)。如只是想停投放,用 meta_update_campaign 把 status 改成 PAUSED。',
+    inputSchema: { type: 'object', required: ['campaign_id'], properties: { campaign_id: { type: 'string' } } },
+  },
+  {
+    name: 'meta_copy_campaign',
+    description:
+      '★复制 Campaign。deep_copy=true(默认)会连同下面所有 adsets + ads 一起复制——最快的复刻一个已有广告的办法。' +
+      'status_option 默认 PAUSED(副本不自动投)。适合"同一个广告复制到另一个国家"的场景。',
+    inputSchema: {
+      type: 'object',
+      required: ['campaign_id'],
+      properties: {
+        campaign_id: { type: 'string' },
+        deep_copy: { type: 'boolean', default: true },
+        status_option: { enum: ['ACTIVE', 'PAUSED', 'INHERITED_FROM_SOURCE'], default: 'PAUSED' },
+        rename_options: { type: 'object', description: '{ rename_strategy: "DEEP_RENAME" | "NO_RENAME" | "ONLY_TOP_LEVEL_RENAME", rename_suffix: "..." }' },
+        start_time: { type: 'string' },
+        end_time: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'meta_create_adset',
+    description:
+      '创建 AdSet。**必填**:name / campaign_id / optimization_goal(如 LEAD_GENERATION / LINK_CLICKS / REACH / IMPRESSIONS / POST_ENGAGEMENT) / billing_event(通常 IMPRESSIONS) / targeting / daily_budget 或 lifetime_budget。' +
+      'Lead Ads 场景 promoted_object={page_id:"..."}。status 默认 PAUSED。' +
+      'targeting 最小示例:{ geo_locations:{countries:["SG"]}, age_min:25, age_max:55 }。' +
+      '预算单位是最小货币单位(USD 100 = $1)。',
+    inputSchema: {
+      type: 'object',
+      required: ['name', 'campaign_id', 'optimization_goal', 'billing_event', 'targeting'],
+      properties: {
+        ad_account_id: { type: 'string' },
+        name: { type: 'string' },
+        campaign_id: { type: 'string' },
+        optimization_goal: { type: 'string', description: 'LEAD_GENERATION / QUALITY_LEAD / LINK_CLICKS / REACH / IMPRESSIONS / POST_ENGAGEMENT / CONVERSIONS / LANDING_PAGE_VIEWS / VALUE / THRUPLAY 等' },
+        billing_event: { enum: ['IMPRESSIONS', 'LINK_CLICKS', 'THRUPLAY', 'APP_INSTALLS', 'POST_ENGAGEMENT'], description: '大多数场景用 IMPRESSIONS。' },
+        bid_strategy: { type: 'string' },
+        bid_amount: { type: 'integer', description: '最小货币单位。用 LOWEST_COST_WITH_BID_CAP / COST_CAP 时必填。' },
+        daily_budget: { type: 'integer' },
+        lifetime_budget: { type: 'integer' },
+        targeting: { type: 'object', description: '{ geo_locations, age_min, age_max, genders, locales, interests, behaviors, custom_audiences, excluded_custom_audiences, publisher_platforms, facebook_positions, instagram_positions, device_platforms, flexible_spec 等 }' },
+        promoted_object: { type: 'object', description: 'Lead Ads: {page_id}。App install: {application_id, object_store_url}。Conversion: {pixel_id, custom_event_type}。' },
+        status: { enum: ['ACTIVE', 'PAUSED'], default: 'PAUSED' },
+        start_time: { type: 'string' },
+        end_time: { type: 'string' },
+        attribution_spec: { type: 'array' },
+        destination_type: { type: 'string', description: 'ON_AD / ON_POST / ON_PAGE / WEBSITE / APP / MESSENGER / INSTAGRAM_DIRECT / UNDEFINED 等' },
+      },
+    },
+  },
+  {
+    name: 'meta_update_adset',
+    description: '修改 AdSet(name / status / budget / targeting / schedule 等)。',
+    inputSchema: {
+      type: 'object',
+      required: ['adset_id'],
+      properties: {
+        adset_id: { type: 'string' },
+        name: { type: 'string' },
+        status: { enum: ['ACTIVE', 'PAUSED', 'DELETED', 'ARCHIVED'] },
+        daily_budget: { type: 'integer' },
+        lifetime_budget: { type: 'integer' },
+        bid_amount: { type: 'integer' },
+        targeting: { type: 'object' },
+        end_time: { type: 'string' },
+      },
+      additionalProperties: true,
+    },
+  },
+  {
+    name: 'meta_delete_adset',
+    description: '删除 AdSet。停投改状态即可,不必删。',
+    inputSchema: { type: 'object', required: ['adset_id'], properties: { adset_id: { type: 'string' } } },
+  },
+  {
+    name: 'meta_copy_adset',
+    description: '复制 AdSet。deep_copy 默认 false(只复制 adset 本身不复制 ads);想连同 ads 一起复制设 true。',
+    inputSchema: {
+      type: 'object',
+      required: ['adset_id'],
+      properties: {
+        adset_id: { type: 'string' },
+        deep_copy: { type: 'boolean', default: false },
+        status_option: { enum: ['ACTIVE', 'PAUSED', 'INHERITED_FROM_SOURCE'], default: 'PAUSED' },
+        rename_options: { type: 'object' },
+        start_time: { type: 'string' },
+        end_time: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'meta_create_ad',
+    description:
+      '创建 Ad。**必填**:name / adset_id / creative(最简 {creative_id:"..."},需先调 meta_create_ad_creative)。status 默认 PAUSED。',
+    inputSchema: {
+      type: 'object',
+      required: ['name', 'adset_id', 'creative'],
+      properties: {
+        ad_account_id: { type: 'string' },
+        name: { type: 'string' },
+        adset_id: { type: 'string' },
+        creative: { type: 'object', description: '{creative_id:"..."} 或内联 {name, object_story_spec: ...}' },
+        status: { enum: ['ACTIVE', 'PAUSED'], default: 'PAUSED' },
+        tracking_specs: { type: 'array' },
+        conversion_specs: { type: 'array' },
+      },
+    },
+  },
+  {
+    name: 'meta_update_ad',
+    description: '修改 Ad(name / status / creative 等)。',
+    inputSchema: {
+      type: 'object',
+      required: ['ad_id'],
+      properties: {
+        ad_id: { type: 'string' },
+        name: { type: 'string' },
+        status: { enum: ['ACTIVE', 'PAUSED', 'DELETED', 'ARCHIVED'] },
+        creative: { type: 'object' },
+      },
+      additionalProperties: true,
+    },
+  },
+  {
+    name: 'meta_delete_ad',
+    description: '删除 Ad。',
+    inputSchema: { type: 'object', required: ['ad_id'], properties: { ad_id: { type: 'string' } } },
+  },
+  {
+    name: 'meta_copy_ad',
+    description: '复制 Ad 到同 adset。',
+    inputSchema: {
+      type: 'object',
+      required: ['ad_id'],
+      properties: {
+        ad_id: { type: 'string' },
+        status_option: { enum: ['ACTIVE', 'PAUSED', 'INHERITED_FROM_SOURCE'], default: 'PAUSED' },
+        rename_options: { type: 'object' },
+      },
+    },
+  },
+
+  // ═════════ CREATIVE: ad creative + image/video upload + preview ═════════
+  {
+    name: 'meta_create_ad_creative',
+    description:
+      '创建广告创意(Ad Creative)。**必填**:name + (object_story_spec 内联 / object_story_id 已有 Page post)。' +
+      'Lead Ads 典型 object_story_spec:{ page_id, link_data: { message, link, name, description, image_hash, call_to_action: { type: "SIGN_UP", value: { lead_gen_form_id } } } }。' +
+      '图片必须先用 meta_upload_ad_image 得到 image_hash;视频用 meta_upload_ad_video 得到 video_id。',
+    inputSchema: {
+      type: 'object',
+      required: ['name'],
+      properties: {
+        ad_account_id: { type: 'string' },
+        name: { type: 'string' },
+        object_story_spec: { type: 'object', description: '{ page_id, link_data / video_data / photo_data / template_data }' },
+        object_story_id: { type: 'string', description: '已有 Page 帖子 id,格式 "{page_id}_{post_id}"' },
+        degrees_of_freedom_spec: { type: 'object' },
+        url_tags: { type: 'string' },
+        call_to_action_type: { type: 'string' },
+        asset_feed_spec: { type: 'object', description: '动态素材(Advantage+ Creative)' },
+      },
+    },
+  },
+  {
+    name: 'meta_upload_ad_image',
+    description:
+      '上传广告图片。本地文件传 file_path(绝对路径);远程图 Meta 自己拉传 url。' +
+      '返回 images 对象,每个 key 含 hash——把 hash 塞进 Ad Creative 的 image_hash 字段。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ad_account_id: { type: 'string' },
+        file_path: { type: 'string', description: '本地绝对路径。与 url 二选一。' },
+        url: { type: 'string', description: '远程图片 URL,Meta 服务器会拉。' },
+        name: { type: 'string', description: '可选,文件名(multipart 传文件时用)。' },
+      },
+    },
+  },
+  {
+    name: 'meta_upload_ad_video',
+    description:
+      '上传广告视频(简单上传,适合 < 50MB)。本地传 file_path,远程传 file_url。大视频走 resumable 上传——用 meta_raw_call 自行分片。返回包含 video_id。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ad_account_id: { type: 'string' },
+        file_path: { type: 'string' },
+        file_url: { type: 'string' },
+        name: { type: 'string' },
+        title: { type: 'string' },
+        description: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'meta_generate_ad_preview',
+    description:
+      '预览广告。三种模式:1)ad_id——预览已建广告;2)post_id(格式 {page_id}_{post_id})——预览已有帖子;3)creative(内联 JSON,如 {object_story_spec:...})——预览未建的创意。' +
+      'ad_format 常用:DESKTOP_FEED_STANDARD / MOBILE_FEED_STANDARD / INSTAGRAM_STANDARD / INSTAGRAM_STORY / FACEBOOK_STORY / MOBILE_NATIVE。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ad_id: { type: 'string' },
+        post_id: { type: 'string' },
+        creative: { type: 'object' },
+        ad_account_id: { type: 'string' },
+        ad_format: { type: 'string', default: 'DESKTOP_FEED_STANDARD' },
+      },
+    },
+  },
+
+  // ═════════ TARGETING helpers ═════════
+  {
+    name: 'meta_search_targeting',
+    description:
+      '搜索兴趣/行为/职位/学历 ID。type 常用:adinterest / adinterestsuggestion / adTargetingCategory / adworkposition / adworkemployer / adstudyschool / adstudyfield / adfamily_statuses / adrelationship_statuses。',
+    inputSchema: {
+      type: 'object',
+      required: ['q'],
+      properties: {
+        q: { type: 'string', description: '关键词,例 "小型企业主"' },
+        type: { type: 'string', default: 'adinterest' },
+        limit: { type: 'integer', default: 25 },
+        locale: { type: 'string', description: '如 zh_CN / en_US,影响返回名字语言。' },
+      },
+    },
+  },
+  {
+    name: 'meta_search_geo',
+    description: '搜地理位置(国家/城市/区域/邮编等),返回 key(传给 targeting.geo_locations 用的 id)+ name + country_code。',
+    inputSchema: {
+      type: 'object',
+      required: ['q'],
+      properties: {
+        q: { type: 'string' },
+        location_types: { type: 'array', items: { enum: ['country', 'region', 'city', 'zip', 'geo_market', 'electoral_district', 'country_group', 'subcity', 'neighborhood'] }, default: ['country', 'city', 'region'] },
+        country_code: { type: 'string', description: '两位国家码,限定搜索范围。' },
+        limit: { type: 'integer', default: 25 },
+      },
+    },
+  },
+  {
+    name: 'meta_targeting_browse',
+    description: '浏览定向类别(层级树状)。class 可选 demographics / interests / behaviors / life_events / industries 等——不填返回顶层。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ad_account_id: { type: 'string' },
+        class: { type: 'string' },
+        limit: { type: 'integer', default: 100 },
+      },
+    },
+  },
+  {
+    name: 'meta_targeting_validate',
+    description: '校验 targeting 里的兴趣/行为 id 是否有效。targeting_list 形如 [{type:"interests", id:"6003107902433"}, ...]。',
+    inputSchema: {
+      type: 'object',
+      required: ['targeting_list'],
+      properties: {
+        ad_account_id: { type: 'string' },
+        targeting_list: { type: 'array', items: { type: 'object' } },
+      },
+    },
+  },
+  {
+    name: 'meta_get_reach_estimate',
+    description: '预估 targeting_spec 对应受众规模。用于建 adset 前 sanity check(定向是不是太窄/太宽)。',
+    inputSchema: {
+      type: 'object',
+      required: ['targeting_spec'],
+      properties: {
+        ad_account_id: { type: 'string' },
+        targeting_spec: { type: 'object' },
+        optimize_for: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'meta_get_delivery_estimate',
+    description:
+      '更精细的预估:给定 optimization_goal + 预算 + 定向,返回每日结果数/CPM/CTR 范围。' +
+      'currency 不填用账号默认(如 USD)。Lead Ads 可带 promoted_object={page_id}。',
+    inputSchema: {
+      type: 'object',
+      required: ['targeting_spec', 'optimization_goal'],
+      properties: {
+        ad_account_id: { type: 'string' },
+        targeting_spec: { type: 'object' },
+        optimization_goal: { type: 'string' },
+        currency: { type: 'string' },
+        daily_budget: { type: 'integer' },
+        bid_amount: { type: 'integer' },
+        promoted_object: { type: 'object' },
+      },
+    },
+  },
+
   {
     name: 'meta_raw_call',
     description:

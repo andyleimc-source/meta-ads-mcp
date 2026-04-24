@@ -49,7 +49,7 @@ Meta 的 System User Token 永不过期,权限范围精确,适合做服务端集
 ## 安装
 
 ```bash
-git clone https://github.com/nocoly/meta-ads-mcp
+git clone https://github.com/andyleimc-source/meta-ads-mcp
 cd meta-ads-mcp
 npm install
 cp .env.example .env
@@ -149,7 +149,7 @@ MIT
 
 ## 路线图
 
-- npm publish 支持 `npx @nocoly/meta-ads-mcp`
+- npm publish 支持 `npx meta-ads-mcp`
 - HTTP SSE transport(给远程同事用)
 - 写操作 tool(发广告 / 改 budget / 暂停) —— 独立 opt-in,避免误操作
 - Async Insights Job(大账号用)

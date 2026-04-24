@@ -1,6 +1,6 @@
 {
   "name": "meta-ads-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "MCP server for Meta (Facebook/Instagram) Ads & Lead Ads — query campaigns, insights, and leads from Claude Desktop / Cursor / Claude Code with a single System User Token.",
   "type": "module",
   "main": "src/index.js",

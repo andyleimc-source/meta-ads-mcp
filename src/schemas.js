@@ -240,7 +240,9 @@ export const TOOLS = [
     name: 'meta_copy_campaign',
     description:
       '★复制 Campaign。deep_copy=true(默认)会连同下面所有 adsets + ads 一起复制——最快的复刻一个已有广告的办法。' +
-      'status_option 默认 PAUSED(副本不自动投)。适合"同一个广告复制到另一个国家"的场景。',
+      'status_option 默认 PAUSED(副本不自动投)。适合"同一个广告复制到另一个国家"的场景。' +
+      '⚠️ Lead Ads(OUTCOME_LEADS + lead_gen_form)**不支持 /copies**——deep_copy=true/false 均会被 Graph 拒(Invalid parameter)。' +
+      'Lead Ads 克隆请改用 meta_clone_campaign_to_country(批量按国家克隆),或手工 create_campaign + create_adset + create_ad(复用 creative_id)。',
     inputSchema: {
       type: 'object',
       required: ['campaign_id'],
@@ -310,7 +312,9 @@ export const TOOLS = [
   },
   {
     name: 'meta_copy_adset',
-    description: '复制 AdSet。deep_copy 默认 false(只复制 adset 本身不复制 ads);想连同 ads 一起复制设 true。',
+    description:
+      '复制 AdSet。deep_copy 默认 false(只复制 adset 本身不复制 ads);想连同 ads 一起复制设 true。' +
+      '⚠️ Lead Ads 场景 deep_copy=true 会被 Graph 拒——只能 deep_copy=false 拿到空 adset,再用 meta_create_ad 复用源 creative_id 手工补 ad。',
     inputSchema: {
       type: 'object',
       required: ['adset_id'],
@@ -364,7 +368,9 @@ export const TOOLS = [
   },
   {
     name: 'meta_copy_ad',
-    description: '复制 Ad 到同 adset。',
+    description:
+      '复制 Ad 到同 adset。' +
+      '⚠️ Lead Ads 直接被 Graph 拒(ad 级 /copies 对带 lead_gen_form 的 creative 不可用)——改用 meta_create_ad + {creative_id: 源 creative id} 手工建。',
     inputSchema: {
       type: 'object',
       required: ['ad_id'],
@@ -372,6 +378,24 @@ export const TOOLS = [
         ad_id: { type: 'string' },
         status_option: { enum: ['ACTIVE', 'PAUSED', 'INHERITED_FROM_SOURCE'], default: 'PAUSED' },
         rename_options: { type: 'object' },
+      },
+    },
+  },
+  {
+    name: 'meta_clone_campaign_to_country',
+    description:
+      '★按国家克隆 Campaign(Lead Ads 专用,绕开 /copies 的 deep_copy 限制)。' +
+      '路径:读源 campaign → create_campaign(同 objective/buying_type/special_ad_categories)→ 逐个 adset 读取 targeting 并覆盖 geo_locations.countries=[target_country] 后 create_adset → 每个 ad 复用源 creative_id 通过 create_ad 重建。' +
+      '产物全部 PAUSED。预算/优化目标/计费方式/兴趣/职位/版位等全部继承;targeting 里若有 cities/regions/zips/geo_markets 会被清空(避免与新国家冲突)。' +
+      '适合"FACEBOOK-Partner-越南 → FACEBOOK-Partner-土耳其"这种批量按国家开投的场景。',
+    inputSchema: {
+      type: 'object',
+      required: ['campaign_id', 'target_country'],
+      properties: {
+        campaign_id: { type: 'string', description: '源 campaign id' },
+        target_country: { type: 'string', description: 'ISO-3166 alpha-2 国家码,如 TR / JP / SA(大小写均可)' },
+        name_suffix: { type: 'string', description: '可选。追加到 campaign/adset/ad 名字后的后缀。默认 " - <TARGET_COUNTRY>"。' },
+        ad_account_id: { type: 'string', description: '可选。不填则自动解析。' },
       },
     },
   },

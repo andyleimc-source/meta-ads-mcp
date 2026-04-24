@@ -8,6 +8,7 @@ export {
   meta_create_campaign, meta_update_campaign, meta_delete_campaign, meta_copy_campaign,
   meta_create_adset, meta_update_adset, meta_delete_adset, meta_copy_adset,
   meta_create_ad, meta_update_ad, meta_delete_ad, meta_copy_ad,
+  meta_clone_campaign_to_country,
 } from './writes.js';
 export {
   meta_create_ad_creative, meta_upload_ad_image, meta_upload_ad_video, meta_generate_ad_preview,
